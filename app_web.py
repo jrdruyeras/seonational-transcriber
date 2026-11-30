@@ -233,29 +233,61 @@ def transcribe_file(file_path: str, model_size: str, device: str, remove_fillers
     return structured
 
 
+def _locate_downloaded_file(temp_dir: str, info: dict, ydl: yt_dlp.YoutubeDL) -> str:
+    raw_path = ydl.prepare_filename(info)
+    base_no_ext = os.path.splitext(raw_path)[0]
+    for ext in [".m4a", ".webm", ".mp3", ".opus", ".wav", ".mp4"]:
+        candidate = base_no_ext + ext
+        if os.path.exists(candidate):
+            return candidate
+    if os.path.exists(raw_path):
+        return raw_path
+    files = [
+        os.path.join(temp_dir, f)
+        for f in os.listdir(temp_dir)
+        if os.path.isfile(os.path.join(temp_dir, f))
+    ]
+    if files:
+        return max(files, key=os.path.getctime)
+    raise FileNotFoundError("Downloaded media file could not be located on the server.")
+
+
 def download_media_from_url(url: str) -> tuple[str, str]:
-    temp_dir = tempfile.mkdtemp(prefix="seonational_dl_")
-    ydl_opts = {
-        "format": "bestaudio/best",
-        "outtmpl": os.path.join(temp_dir, "%(title)s.%(ext)s"),
-        "noplaylist": True,
-    }
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        raw_path = ydl.prepare_filename(info)
-        base_no_ext = os.path.splitext(raw_path)[0]
-        actual_path = raw_path
-        for ext in [".m4a", ".webm", ".mp3", ".opus", ".wav", ".mp4"]:
-            candidate = base_no_ext + ext
-            if os.path.exists(candidate):
-                actual_path = candidate
-                break
+    client_attempts = [
+        None,
+        ["android", "web_embedded", "mweb"],
+        ["mweb", "web_safari"],
+    ]
+    last_error = None
 
-    if not os.path.exists(actual_path):
-        raise FileNotFoundError("Downloaded media file could not be located on the server.")
+    for clients in client_attempts:
+        temp_dir = tempfile.mkdtemp(prefix="seonational_dl_")
+        ydl_opts = {
+            "format": "bestaudio/best",
+            "outtmpl": os.path.join(temp_dir, "%(title)s.%(ext)s"),
+            "noplaylist": True,
+            "force_ipv4": True,
+            "http_headers": {
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/131.0.0.0 Safari/537.36"
+                )
+            },
+        }
+        if clients:
+            ydl_opts["extractor_args"] = {"youtube": {"player_client": clients}}
 
-    base_name = os.path.splitext(os.path.basename(actual_path))[0]
-    return actual_path, base_name
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                actual_path = _locate_downloaded_file(temp_dir, info, ydl)
+            base_name = os.path.splitext(os.path.basename(actual_path))[0]
+            return actual_path, base_name
+        except Exception as exc:
+            last_error = exc
+
+    raise last_error
 
 
 def render_formatted_transcript(segments: list[dict], speaker_map: dict[str, str], include_ts: bool) -> str:
@@ -341,7 +373,13 @@ with tab_import:
                     )
                 st.success(f"Done! Transcribed '{title_name}'. Switch to **Transcript Editor** or **Export Center**.")
             except Exception as exc:
-                st.error(f"Could not fetch or transcribe link: {exc}")
+                err_msg = str(exc)
+                st.error(f"Could not fetch or transcribe link: {err_msg}")
+                if "403" in err_msg:
+                    st.info(
+                        "YouTube often blocks requests from cloud hosting IPs. "
+                        "Use **Option B: Upload Media Files** below or fetch the link in your local desktop app."
+                    )
 
     st.divider()
 
