@@ -18,44 +18,99 @@ st.set_page_config(
     layout="wide",
 )
 
-# Clean Light Theme + #FF9900 Company Brand Accent
+# Clean Light Theme + #FF9900 Company Brand Accent (High Contrast)
 st.markdown(
     """
     <style>
-        .stApp {
+        .stApp, [data-testid="stHeader"] {
             background-color: #f8fafc;
-            color: #1e293b;
+            color: #0f172a;
         }
         [data-testid="stSidebar"] {
             background-color: #ffffff;
-            border-right: 1px solid #cbd5e1;
+            border-right: 1px solid #e2e8f0;
+        }
+        [data-testid="stSidebar"] * {
+            color: #1e293b;
+        }
+        label, .stMarkdown p, .stCaption, [data-testid="stWidgetLabel"] p {
+            color: #1e293b !important;
         }
         .studio-title {
             font-size: 2rem;
             font-weight: 700;
-            color: #d97706;
+            color: #b45309;
             margin-bottom: 0.15rem;
         }
         .studio-subtitle {
-            color: #64748b;
+            color: #475569;
             font-style: italic;
             margin-bottom: 1.25rem;
         }
-        .stButton > button, .stDownloadButton > button {
-            background-color: #FF9900;
-            color: #ffffff;
+        /* Tabs */
+        button[data-baseweb="tab"] {
+            color: #475569 !important;
             font-weight: 600;
-            border: none;
-            border-radius: 6px;
+        }
+        button[data-baseweb="tab"][aria-selected="true"] {
+            color: #b45309 !important;
+            border-bottom-color: #FF9900 !important;
+        }
+        div[data-baseweb="tab-highlight"] {
+            background-color: #FF9900 !important;
+        }
+        /* Inputs & Select Boxes */
+        .stTextInput input, .stTextArea textarea, div[data-baseweb="select"] > div {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 8px !important;
+        }
+        .stTextInput input:focus, .stTextArea textarea:focus {
+            border-color: #FF9900 !important;
+            box-shadow: 0 0 0 1px #FF9900 !important;
+        }
+        /* File Uploader Dropzone */
+        [data-testid="stFileUploaderDropzone"] {
+            background-color: #ffffff !important;
+            border: 1.5px dashed #cbd5e1 !important;
+            border-radius: 10px !important;
+            color: #0f172a !important;
+        }
+        [data-testid="stFileUploaderDropzone"] * {
+            color: #1e293b !important;
+        }
+        [data-testid="stFileUploaderDropzone"] button {
+            background-color: #f1f5f9 !important;
+            color: #0f172a !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 6px !important;
+        }
+        /* Primary Brand Buttons (#FF9900) */
+        .stButton > button, .stDownloadButton > button {
+            background-color: #FF9900 !important;
+            color: #ffffff !important;
+            font-weight: 600 !important;
+            border: none !important;
+            border-radius: 8px !important;
+            padding: 0.45rem 1.1rem !important;
         }
         .stButton > button:hover, .stDownloadButton > button:hover {
-            background-color: #e68a00;
-            color: #ffffff;
+            background-color: #e68a00 !important;
+            color: #ffffff !important;
+        }
+        /* Checkboxes */
+        [data-testid="stCheckbox"] span[aria-checked="true"] > div {
+            background-color: #FF9900 !important;
+            border-color: #FF9900 !important;
         }
         div[data-testid="stExpander"] {
             background-color: #ffffff;
-            border: 1px solid #cbd5e1;
+            border: 1px solid #e2e8f0;
             border-radius: 8px;
+        }
+        hr {
+            border-color: #e2e8f0;
         }
     </style>
     """,
