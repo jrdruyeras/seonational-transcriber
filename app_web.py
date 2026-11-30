@@ -1,181 +1,373 @@
-import streamlit as st
-import os
+import io
 import json
+import os
+import tempfile
+import streamlit as st
 from faster_whisper import WhisperModel
+import yt_dlp
 
-# Page Configuration & Branding
+try:
+    from docx import Document
+    HAS_DOCX = True
+except ImportError:
+    HAS_DOCX = False
+
 st.set_page_config(
     page_title="SEO National Local Transcriber Studio",
     page_icon="🎙️",
-    layout="wide"
+    layout="wide",
 )
 
-st.title("SEO National Local Transcriber Studio")
-st.markdown("*Created by Rego* | Professional Audio & Video Transcription Web Studio")
-st.divider()
+# Clean Light Theme + #FF9900 Company Brand Accent
+st.markdown(
+    """
+    <style>
+        .stApp {
+            background-color: #f8fafc;
+            color: #1e293b;
+        }
+        [data-testid="stSidebar"] {
+            background-color: #ffffff;
+            border-right: 1px solid #cbd5e1;
+        }
+        .studio-title {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #d97706;
+            margin-bottom: 0.15rem;
+        }
+        .studio-subtitle {
+            color: #64748b;
+            font-style: italic;
+            margin-bottom: 1.25rem;
+        }
+        .stButton > button, .stDownloadButton > button {
+            background-color: #FF9900;
+            color: #ffffff;
+            font-weight: 600;
+            border: none;
+            border-radius: 6px;
+        }
+        .stButton > button:hover, .stDownloadButton > button:hover {
+            background-color: #e68a00;
+            color: #ffffff;
+        }
+        div[data-testid="stExpander"] {
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# Initialize session state
+if "transcript_segments" not in st.session_state:
+    st.session_state.transcript_segments = []
+if "base_name" not in st.session_state:
+    st.session_state.base_name = "transcript"
+if "media_path" not in st.session_state:
+    st.session_state.media_path = None
+if "speaker_map" not in st.session_state:
+    st.session_state.speaker_map = {"SPEAKER_01": "Host", "SPEAKER_02": "Guest"}
+
+
+@st.cache_resource(show_spinner=False)
+def load_whisper_model(model_size: str, device: str) -> WhisperModel:
+    compute_type = "float16" if device == "cuda" else "int8"
+    return WhisperModel(model_size, device=device, compute_type=compute_type)
+
+
+def format_time(seconds: float) -> str:
+    hours = int(seconds // 3600)
+    minutes = int((seconds % 3600) // 60)
+    secs = int(seconds % 60)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+
+def format_srt_time(seconds: float) -> str:
+    hours = int(seconds // 3600)
+    minutes = int((seconds % 3600) // 60)
+    secs = int(seconds % 60)
+    millis = int((seconds - int(seconds)) * 1000)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+
+
+def format_vtt_time(seconds: float) -> str:
+    hours = int(seconds // 3600)
+    minutes = int((seconds % 3600) // 60)
+    secs = int(seconds % 60)
+    millis = int((seconds - int(seconds)) * 1000)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}.{millis:03d}"
+
+
+def clean_fillers(text: str, enabled: bool) -> str:
+    if not enabled:
+        return text.strip()
+    cleaned = text
+    for filler in [" um ", " uh ", " er ", " ah ", " you know "]:
+        cleaned = cleaned.replace(filler, " ")
+    return cleaned.strip()
+
+
+def transcribe_file(file_path: str, model_size: str, device: str, remove_fillers: bool) -> list[dict]:
+    model = load_whisper_model(model_size, device)
+    segments, _ = model.transcribe(file_path, beam_size=5, word_timestamps=True)
+
+    structured = []
+    speaker_toggle = True
+    for seg in segments:
+        text = clean_fillers(seg.text, remove_fillers)
+        if not text:
+            continue
+
+        speaker_id = "SPEAKER_01" if speaker_toggle else "SPEAKER_02"
+        if (seg.end - seg.start) > 5.0:
+            speaker_toggle = not speaker_toggle
+
+        words_data = []
+        if getattr(seg, "words", None):
+            for w in seg.words:
+                words_data.append({"word": w.word.strip(), "start": w.start, "end": w.end})
+
+        structured.append(
+            {
+                "start": seg.start,
+                "end": seg.end,
+                "speaker": speaker_id,
+                "text": text,
+                "words": words_data,
+            }
+        )
+    return structured
+
+
+def download_media_from_url(url: str) -> tuple[str, str]:
+    temp_dir = tempfile.mkdtemp(prefix="seonational_dl_")
+    ydl_opts = {
+        "format": "bestaudio/best",
+        "outtmpl": os.path.join(temp_dir, "%(title)s.%(ext)s"),
+        "noplaylist": True,
+    }
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        info = ydl.extract_info(url, download=True)
+        raw_path = ydl.prepare_filename(info)
+        base_no_ext = os.path.splitext(raw_path)[0]
+        actual_path = raw_path
+        for ext in [".m4a", ".webm", ".mp3", ".opus", ".wav", ".mp4"]:
+            candidate = base_no_ext + ext
+            if os.path.exists(candidate):
+                actual_path = candidate
+                break
+
+    if not os.path.exists(actual_path):
+        raise FileNotFoundError("Downloaded media file could not be located on the server.")
+
+    base_name = os.path.splitext(os.path.basename(actual_path))[0]
+    return actual_path, base_name
+
+
+def render_formatted_transcript(segments: list[dict], speaker_map: dict[str, str], include_ts: bool) -> str:
+    lines = []
+    for seg in segments:
+        speaker = speaker_map.get(seg["speaker"], seg["speaker"])
+        prefix = f"[{format_time(seg['start'])}] " if include_ts else ""
+        lines.append(f"{prefix}{speaker}: {seg['text']}")
+    return "\n\n".join(lines)
+
+
+def build_srt(segments: list[dict], speaker_map: dict[str, str]) -> str:
+    blocks = []
+    for idx, seg in enumerate(segments, start=1):
+        speaker = speaker_map.get(seg["speaker"], seg["speaker"])
+        start_str = format_srt_time(seg["start"])
+        end_str = format_srt_time(seg["end"])
+        blocks.append(f"{idx}\n{start_str} --> {end_str}\n{speaker}: {seg['text']}")
+    return "\n\n".join(blocks)
+
+
+def build_vtt(segments: list[dict], speaker_map: dict[str, str]) -> str:
+    blocks = ["WEBVTT - SEO National Local Transcriber Studio"]
+    for seg in segments:
+        speaker = speaker_map.get(seg["speaker"], seg["speaker"])
+        start_str = format_vtt_time(seg["start"])
+        end_str = format_vtt_time(seg["end"])
+        blocks.append(f"{start_str} --> {end_str}\n{speaker}: {seg['text']}")
+    return "\n\n".join(blocks)
+
+
+def build_docx_bytes(segments: list[dict], speaker_map: dict[str, str], include_ts: bool) -> bytes:
+    doc = Document()
+    doc.add_heading("SEO National Local Transcriber Studio — Transcript", level=1)
+    for seg in segments:
+        speaker = speaker_map.get(seg["speaker"], seg["speaker"])
+        prefix = f"[{format_time(seg['start'])}] " if include_ts else ""
+        doc.add_paragraph(f"{prefix}{speaker}: {seg['text']}")
+    buf = io.BytesIO()
+    doc.save(buf)
+    buf.seek(0)
+    return buf.read()
+
+
+# Header
+st.markdown('<div class="studio-title">SEO National Local Transcriber Studio</div>', unsafe_allow_html=True)
+st.markdown('<div class="studio-subtitle">Web Studio Edition | Audio/Video Upload, Link Fetch & Multi-Format Export</div>', unsafe_allow_html=True)
 
 # Sidebar Settings
-st.sidebar.header("Transcription Settings")
-model_size = st.sidebar.selectbox("Select Whisper Model Size", ["tiny", "base", "small", "medium", "large-v3"], index=1)
-clean_fillers = st.sidebar.checkbox("Remove Filler Words (um, uh, you know)", value=True)
+with st.sidebar:
+    st.header("Transcription Settings")
+    model_size = st.selectbox(
+        "Whisper Model Size",
+        ["tiny", "base", "small", "medium", "large-v3"],
+        index=1,
+    )
+    device = st.selectbox("Compute Device", ["cpu", "cuda"], index=0)
+    remove_fillers = st.checkbox("Remove Filler Words (um, uh, you know)", value=True)
+    include_timestamps = st.checkbox("Include Timestamps in Preview & Exports", value=True)
 
-# Initialize Session State for Speakers and Transcript
-if "speaker_names" not in st.session_state:
-    st.session_state["speaker_names"] = {"SPEAKER_01": "Host", "SPEAKER_02": "Guest"}
+tab_import, tab_editor, tab_export = st.tabs(
+    ["1. Import & Link Fetch", "2. Transcript Editor", "3. Export Center"]
+)
 
-# Main File Uploader
-uploaded_file = st.file_uploader("Upload Audio or Video File", type=["mp4", "mov", "avi", "mkv", "mp3", "wav", "m4a"])
-
-if uploaded_file is not None:
-    temp_file_path = os.path.join(".", uploaded_file.name)
-    with open(temp_file_path, "wb") as f:
-        f.write(uploaded_file.getbuffer())
-
-    st.audio(temp_file_path)
-    
-    if st.button("Start Transcription", type="primary"):
-        with st.spinner(f"Processing audio with Whisper model ('{model_size}')... This may take a moment."):
+with tab_import:
+    st.subheader("Option A: Paste Video or Media Link")
+    video_url = st.text_input(
+        "Video / Audio Link",
+        placeholder="https://www.youtube.com/watch?v=... or direct media URL",
+    )
+    if st.button("Fetch & Transcribe Link"):
+        if not video_url.strip():
+            st.warning("Please paste a link first.")
+        else:
             try:
-                # Load Whisper model on cloud server (CPU)
-                model = WhisperModel(model_size, device="cpu", compute_type="int8")
-                segments, info = model.transcribe(temp_file_path, beam_size=5, word_timestamps=True)
-                
-                structured_segments = []
-                speaker_toggle = True
-                
-                for seg in segments:
-                    text = seg.text.strip()
-                    if not text:
-                        continue
-                    
-                    if clean_fillers:
-                        for f in [" um ", " uh ", " er ", " ah ", " you know "]:
-                            text = text.replace(f, " ")
-                    
-                    speaker_id = "SPEAKER_01" if speaker_toggle else "SPEAKER_02"
-                    if seg.end - seg.start > 5.0:
-                        speaker_toggle = not speaker_toggle
+                with st.spinner("Downloading media stream via yt-dlp..."):
+                    downloaded_path, title_name = download_media_from_url(video_url.strip())
+                st.session_state.media_path = downloaded_path
+                st.session_state.base_name = title_name
+                with st.spinner(f"Transcribing '{title_name}' with faster-whisper ({model_size})..."):
+                    st.session_state.transcript_segments = transcribe_file(
+                        downloaded_path, model_size, device, remove_fillers
+                    )
+                st.success(f"Done! Transcribed '{title_name}'. Switch to **Transcript Editor** or **Export Center**.")
+            except Exception as exc:
+                st.error(f"Could not fetch or transcribe link: {exc}")
 
-                    words_data = []
-                    if hasattr(seg, 'words') and seg.words:
-                        for w in seg.words:
-                            words_data.append({
-                                "word": w.word.strip(),
-                                "start": w.start,
-                                "end": w.end
-                            })
-
-                    structured_segments.append({
-                        "start": seg.start,
-                        "end": seg.end,
-                        "speaker": speaker_id,
-                        "text": text.strip(),
-                        "words": words_data
-                    })
-
-                st.session_state["transcript"] = structured_segments
-                st.success("Transcription complete!")
-            except Exception as e:
-                st.error(f"Error during transcription: {str(e)}")
-
-# Display Workspace if transcript exists
-if "transcript" in st.session_state and st.session_state["transcript"]:
     st.divider()
-    st.subheader("Transcript Workspace & Editor")
-    
-    # Speaker Renaming Section in Sidebar
-    st.sidebar.divider()
-    st.sidebar.subheader("Speaker Management")
-    for s_key in st.session_state["speaker_names"]:
-        current_name = st.session_state["speaker_names"][s_key]
-        new_name = st.sidebar.text_input(f"Rename {s_key}", value=current_name)
-        st.session_state["speaker_names"][s_key] = new_name
 
-    # Find & Replace tools
-    col_f1, col_f2 = st.columns(2)
-    with col_f1:
-        find_word = st.text_input("Find word/phrase:")
-    with col_f2:
-        replace_word = st.text_input("Replace with:")
-    
-    if st.button("Apply Find & Replace"):
-        if find_word:
-            for seg in st.session_state["transcript"]:
-                seg["text"] = seg["text"].replace(find_word, replace_word)
-            st.success(f"Replaced all instances of '{find_word}' with '{replace_word}'!")
+    st.subheader("Option B: Upload Media Files")
+    uploaded_files = st.file_uploader(
+        "Upload audio or video files",
+        type=["mp4", "mov", "avi", "mkv", "mp3", "wav", "m4a", "webm"],
+        accept_multiple_files=True,
+    )
 
-    # Helper formatting function
-    def format_time(seconds):
-        hours = int(seconds // 3600)
-        minutes = int((seconds % 3600) // 60)
-        secs = int(seconds % 60)
-        return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+    if uploaded_files and st.button("Transcribe Uploaded Files"):
+        temp_dir = tempfile.mkdtemp(prefix="seonational_up_")
+        if len(uploaded_files) == 1:
+            up = uploaded_files[0]
+            saved_path = os.path.join(temp_dir, up.name)
+            with open(saved_path, "wb") as f:
+                f.write(up.getbuffer())
+            st.session_state.media_path = saved_path
+            st.session_state.base_name = os.path.splitext(up.name)[0]
+            with st.spinner(f"Transcribing '{up.name}'..."):
+                st.session_state.transcript_segments = transcribe_file(
+                    saved_path, model_size, device, remove_fillers
+                )
+            st.success(f"Completed transcription for '{up.name}'.")
+        else:
+            batch_results = []
+            progress = st.progress(0)
+            for i, up in enumerate(uploaded_files, start=1):
+                st.caption(f"Processing [{i}/{len(uploaded_files)}]: {up.name}")
+                saved_path = os.path.join(temp_dir, up.name)
+                with open(saved_path, "wb") as f:
+                    f.write(up.getbuffer())
+                segs = transcribe_file(saved_path, model_size, device, remove_fillers)
+                txt_content = render_formatted_transcript(segs, st.session_state.speaker_map, include_timestamps)
+                batch_results.append((f"{os.path.splitext(up.name)[0]}_transcript.txt", txt_content))
+                progress.progress(int(i / len(uploaded_files) * 100))
 
-    # Build editable view
-    transcript_text_lines = []
-    for seg in st.session_state["transcript"]:
-        time_str = format_time(seg["start"])
-        speaker_name = st.session_state["speaker_names"].get(seg["speaker"], seg["speaker"])
-        transcript_text_lines.append(f"[{time_str}] {speaker_name}: {seg['text']}")
+            st.session_state.base_name = "batch_transcripts"
+            st.success(f"Finished batch transcribing {len(uploaded_files)} files.")
+            for out_filename, out_text in batch_results:
+                st.download_button(
+                    label=f"Download {out_filename}",
+                    data=out_text.encode("utf-8"),
+                    file_name=out_filename,
+                    mime="text/plain",
+                    key=f"dl_{out_filename}",
+                )
 
-    edited_transcript = st.text_area("Edit Transcript Below:", value="\n\n".join(transcript_text_lines), height=350)
+with tab_editor:
+    if not st.session_state.transcript_segments:
+        st.info("No transcript generated yet. Fetch a link or upload a file in **1. Import & Link Fetch**.")
+    else:
+        if st.session_state.media_path and os.path.exists(st.session_state.media_path):
+            st.audio(st.session_state.media_path)
 
-    # Export Center
-    st.divider()
-    st.subheader("Export Center")
-    
-    include_timestamps = st.checkbox("Include Timestamps in Export", value=True)
-    
-    col1, col2, col3 = st.columns(3)
-    
-    with col1:
-        # TXT Export
-        export_txt_lines = []
-        for seg in st.session_state["transcript"]:
-            ts = f"[{format_time(seg['start'])}] " if include_timestamps else ""
-            name = st.session_state["speaker_names"].get(seg["speaker"], seg["speaker"])
-            export_txt_lines.append(f"{ts}{name}: {seg['text']}")
-        
-        st.download_button(
-            label="Download as TXT",
-            data="\n\n".join(export_txt_lines),
-            file_name="transcript.txt",
-            mime="text/plain"
+        col_spk1, col_spk2 = st.columns(2)
+        with col_spk1:
+            st.session_state.speaker_map["SPEAKER_01"] = st.text_input(
+                "Speaker 1 Label", value=st.session_state.speaker_map.get("SPEAKER_01", "Host")
+            )
+        with col_spk2:
+            st.session_state.speaker_map["SPEAKER_02"] = st.text_input(
+                "Speaker 2 Label", value=st.session_state.speaker_map.get("SPEAKER_02", "Guest")
+            )
+
+        with st.expander("Find & Replace in Transcript"):
+            c_find, c_rep, c_btn = st.columns([2, 2, 1])
+            find_term = c_find.text_input("Find text", key="find_term_input")
+            replace_term = c_rep.text_input("Replace with", key="replace_term_input")
+            with c_btn:
+                st.write("")
+                st.write("")
+                if st.button("Replace All"):
+                    if find_term:
+                        for seg in st.session_state.transcript_segments:
+                            seg["text"] = seg["text"].replace(find_term, replace_term)
+                        st.success(f"Replaced '{find_term}' with '{replace_term}'.")
+                        st.rerun()
+
+        preview_text = render_formatted_transcript(
+            st.session_state.transcript_segments,
+            st.session_state.speaker_map,
+            include_timestamps,
         )
-        
-    with col2:
-        # JSON Export
-        json_data = json.dumps({
-            "application": "SEO National Local Transcriber Studio",
-            "creator": "Rego",
-            "speakers": st.session_state["speaker_names"],
-            "segments": st.session_state["transcript"]
-        }, indent=4)
-        
-        st.download_button(
-            label="Download as JSON",
-            data=json_data,
-            file_name="transcript.json",
-            mime="application/json"
-        )
+        edited_text = st.text_area("Transcript Preview", value=preview_text, height=380)
+        st.caption("Tip: Adjust speaker labels or Find & Replace above before exporting.")
 
-    with col3:
-        # SRT Subtitle Export
-        srt_lines = []
-        for i, seg in enumerate(st.session_state["transcript"], 1):
-            def format_srt(seconds):
-                h = int(seconds // 3600)
-                m = int((seconds % 3600) // 60)
-                s = int(seconds % 60)
-                ms = int((seconds - int(seconds)) * 1000)
-                return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
-            
-            name = st.session_state["speaker_names"].get(seg["speaker"], seg["speaker"])
-            srt_lines.append(f"{i}\n{format_srt(seg['start'])} --> {format_srt(seg['end'])}\n{name}: {seg['text']}\n")
-        
-        st.download_button(
-            label="Download as SRT Subtitles",
-            data="\n".join(srt_lines),
-            file_name="subtitles.srt",
-            mime="text/plain"
-        )
+with tab_export:
+    if not st.session_state.transcript_segments:
+        st.info("Nothing to export yet. Transcribe a link or media file first.")
+    else:
+        base = st.session_state.base_name
+        segs = st.session_state.transcript_segments
+        spk = st.session_state.speaker_map
+
+        txt_data = render_formatted_transcript(segs, spk, include_timestamps).encode("utf-8")
+        srt_data = build_srt(segs, spk).encode("utf-8")
+        vtt_data = build_vtt(segs, spk).encode("utf-8")
+        json_data = json.dumps(
+            {"application": "SEO National Local Transcriber Studio", "speakers": spk, "segments": segs},
+            indent=2,
+        ).encode("utf-8")
+
+        c1, c2, c3, c4 = st.columns(4)
+        c1.download_button("Download TXT", data=txt_data, file_name=f"{base}.txt", mime="text/plain")
+        c2.download_button("Download SRT", data=srt_data, file_name=f"{base}.srt", mime="application/x-subrip")
+        c3.download_button("Download VTT", data=vtt_data, file_name=f"{base}.vtt", mime="text/vtt")
+        c4.download_button("Download JSON", data=json_data, file_name=f"{base}.json", mime="application/json")
+
+        if HAS_DOCX:
+            docx_data = build_docx_bytes(segs, spk, include_timestamps)
+            st.download_button(
+                "Download DOCX (Word)",
+                data=docx_data,
+                file_name=f"{base}.docx",
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        else:
+            st.caption("Install `python-docx` in `requirements.txt` to enable DOCX exports.")
