@@ -18,55 +18,59 @@ st.set_page_config(
     layout="wide",
 )
 
-# Clean Light Theme + #FF9900 Company Brand Accent
+# Rich Dark Theme + #FF9900 Company Brand Accent
 st.markdown(
     """
     <style>
         .stApp, [data-testid="stHeader"] {
-            background-color: #f8fafc;
-            color: #0f172a;
+            background-color: #0f172a;
+            color: #f8fafc;
         }
         [data-testid="stSidebar"] {
-            background-color: #ffffff;
-            border-right: 1px solid #e2e8f0;
+            background-color: #1e293b;
+            border-right: 1px solid #334155;
         }
-        [data-testid="stSidebar"] * {
-            color: #0f172a;
-        }
+        [data-testid="stSidebar"] *,
         label, .stMarkdown p, .stCaption, [data-testid="stWidgetLabel"] p {
-            color: #1e293b !important;
+            color: #f1f5f9 !important;
+        }
+        h1, h2, h3, .stSubheader {
+            color: #f8fafc !important;
         }
         .studio-title {
             font-size: 2rem;
             font-weight: 700;
-            color: #b45309;
+            color: #FF9900;
             margin-bottom: 0.15rem;
         }
         .studio-subtitle {
-            color: #475569;
+            color: #94a3b8;
             font-style: italic;
             margin-bottom: 1.25rem;
         }
         /* Tabs */
         button[data-baseweb="tab"] {
-            color: #475569 !important;
+            color: #94a3b8 !important;
             font-weight: 600;
         }
+        button[data-baseweb="tab"]:hover {
+            color: #f8fafc !important;
+        }
         button[data-baseweb="tab"][aria-selected="true"] {
-            color: #b45309 !important;
+            color: #FF9900 !important;
         }
         div[data-baseweb="tab-highlight"] {
             background-color: #FF9900 !important;
         }
         /* Text Inputs & Text Areas */
         .stTextInput input, .stTextArea textarea {
-            background-color: #ffffff !important;
-            color: #0f172a !important;
-            border: 1px solid #cbd5e1 !important;
+            background-color: #1e293b !important;
+            color: #f8fafc !important;
+            border: 1px solid #475569 !important;
             border-radius: 8px !important;
         }
         .stTextInput input::placeholder, .stTextArea textarea::placeholder {
-            color: #64748b !important;
+            color: #94a3b8 !important;
         }
         .stTextInput input:focus, .stTextArea textarea:focus {
             border-color: #FF9900 !important;
@@ -76,55 +80,59 @@ st.markdown(
         div[data-baseweb="select"] > div,
         div[data-baseweb="select"] span,
         div[data-baseweb="select"] svg {
-            background-color: #ffffff !important;
-            color: #0f172a !important;
-            fill: #0f172a !important;
-            border-color: #cbd5e1 !important;
+            background-color: #0f172a !important;
+            color: #f8fafc !important;
+            fill: #f8fafc !important;
+            border-color: #475569 !important;
             border-radius: 8px !important;
         }
         ul[data-baseweb="menu"],
         div[data-baseweb="popover"] > div {
-            background-color: #ffffff !important;
-            color: #0f172a !important;
-            border: 1px solid #cbd5e1 !important;
+            background-color: #1e293b !important;
+            color: #f8fafc !important;
+            border: 1px solid #475569 !important;
         }
         li[role="option"] {
-            background-color: #ffffff !important;
-            color: #0f172a !important;
+            background-color: #1e293b !important;
+            color: #f8fafc !important;
         }
         li[role="option"]:hover,
         li[aria-selected="true"] {
-            background-color: #fff7ed !important;
-            color: #b45309 !important;
+            background-color: #334155 !important;
+            color: #FF9900 !important;
         }
         /* File Uploader Dropzone */
         [data-testid="stFileUploaderDropzone"] {
-            background-color: #ffffff !important;
-            border: 1.5px dashed #cbd5e1 !important;
+            background-color: #1e293b !important;
+            border: 1.5px dashed #475569 !important;
             border-radius: 10px !important;
-            color: #0f172a !important;
+            color: #f8fafc !important;
         }
         [data-testid="stFileUploaderDropzone"] * {
-            color: #1e293b !important;
+            color: #e2e8f0 !important;
         }
         [data-testid="stFileUploaderDropzone"] button {
-            background-color: #f1f5f9 !important;
-            color: #0f172a !important;
-            border: 1px solid #cbd5e1 !important;
+            background-color: #334155 !important;
+            color: #f8fafc !important;
+            border: 1px solid #475569 !important;
             border-radius: 6px !important;
+        }
+        [data-testid="stFileUploaderDropzone"] button:hover {
+            border-color: #FF9900 !important;
+            color: #FF9900 !important;
         }
         /* Company Brand Buttons (#FF9900) */
         .stButton > button, .stDownloadButton > button {
             background-color: #FF9900 !important;
-            color: #ffffff !important;
-            font-weight: 600 !important;
+            color: #0f172a !important;
+            font-weight: 700 !important;
             border: none !important;
             border-radius: 8px !important;
             padding: 0.45rem 1.1rem !important;
         }
         .stButton > button:hover, .stDownloadButton > button:hover {
             background-color: #e68a00 !important;
-            color: #ffffff !important;
+            color: #0f172a !important;
         }
         /* Checkboxes */
         [data-testid="stCheckbox"] span[aria-checked="true"] > div {
@@ -132,12 +140,12 @@ st.markdown(
             border-color: #FF9900 !important;
         }
         div[data-testid="stExpander"] {
-            background-color: #ffffff;
-            border: 1px solid #e2e8f0;
+            background-color: #1e293b;
+            border: 1px solid #334155;
             border-radius: 8px;
         }
         hr {
-            border-color: #e2e8f0;
+            border-color: #334155;
         }
     </style>
     """,
