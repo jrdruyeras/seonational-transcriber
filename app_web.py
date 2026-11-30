@@ -18,7 +18,7 @@ st.set_page_config(
     layout="wide",
 )
 
-# Clean Light Theme + #FF9900 Company Brand Accent (High Contrast)
+# Clean Light Theme + #FF9900 Company Brand Accent
 st.markdown(
     """
     <style>
@@ -31,7 +31,7 @@ st.markdown(
             border-right: 1px solid #e2e8f0;
         }
         [data-testid="stSidebar"] * {
-            color: #1e293b;
+            color: #0f172a;
         }
         label, .stMarkdown p, .stCaption, [data-testid="stWidgetLabel"] p {
             color: #1e293b !important;
@@ -54,21 +54,48 @@ st.markdown(
         }
         button[data-baseweb="tab"][aria-selected="true"] {
             color: #b45309 !important;
-            border-bottom-color: #FF9900 !important;
         }
         div[data-baseweb="tab-highlight"] {
             background-color: #FF9900 !important;
         }
-        /* Inputs & Select Boxes */
-        .stTextInput input, .stTextArea textarea, div[data-baseweb="select"] > div {
+        /* Text Inputs & Text Areas */
+        .stTextInput input, .stTextArea textarea {
             background-color: #ffffff !important;
             color: #0f172a !important;
             border: 1px solid #cbd5e1 !important;
             border-radius: 8px !important;
         }
+        .stTextInput input::placeholder, .stTextArea textarea::placeholder {
+            color: #64748b !important;
+        }
         .stTextInput input:focus, .stTextArea textarea:focus {
             border-color: #FF9900 !important;
             box-shadow: 0 0 0 1px #FF9900 !important;
+        }
+        /* Select Boxes (Closed + Open Dropdown Menu) */
+        div[data-baseweb="select"] > div,
+        div[data-baseweb="select"] span,
+        div[data-baseweb="select"] svg {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            fill: #0f172a !important;
+            border-color: #cbd5e1 !important;
+            border-radius: 8px !important;
+        }
+        ul[data-baseweb="menu"],
+        div[data-baseweb="popover"] > div {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border: 1px solid #cbd5e1 !important;
+        }
+        li[role="option"] {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+        }
+        li[role="option"]:hover,
+        li[aria-selected="true"] {
+            background-color: #fff7ed !important;
+            color: #b45309 !important;
         }
         /* File Uploader Dropzone */
         [data-testid="stFileUploaderDropzone"] {
@@ -86,7 +113,7 @@ st.markdown(
             border: 1px solid #cbd5e1 !important;
             border-radius: 6px !important;
         }
-        /* Primary Brand Buttons (#FF9900) */
+        /* Company Brand Buttons (#FF9900) */
         .stButton > button, .stDownloadButton > button {
             background-color: #FF9900 !important;
             color: #ffffff !important;
