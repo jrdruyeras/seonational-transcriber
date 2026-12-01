@@ -333,8 +333,8 @@ def build_docx_bytes(segments: list[dict], speaker_map: dict[str, str], include_
 
 
 # Header
-st.markdown('<div class="studio-title">SEO National Local Transcriber Studio</div>', unsafe_allow_html=True)
-st.markdown('<div class="studio-subtitle">Web Studio Edition | Audio/Video Upload, Link Fetch & Multi-Format Export</div>', unsafe_allow_html=True)
+st.markdown('<div class="studio-title">SEO National Transcriber Studio</div>', unsafe_allow_html=True)
+st.markdown('<div class="studio-subtitle">Created by Rego | Web Studio Edition Audio/Video Upload, & Multi-Format Export</div>', unsafe_allow_html=True)
 
 # Sidebar Settings
 with st.sidebar:
